@@ -1,0 +1,408 @@
+@model ProductsViewModel
+
+<h4 class="mb-3">Data Fusion Arena</h4>
+
+@if (!string.IsNullOrEmpty(Model.Mensaje))
+{
+    <div class="alert alert-@(Model.TipoMensaje == "success" ? "success" : "danger") alert-dismissible fade show" role="alert">
+        @Model.Mensaje
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+
+<form id="antiforgeryForm">@Html.AntiForgeryToken()</form>
+
+<div class="row">
+    @* TABLA Y PAGINACIÓN *@
+    <div class="col-lg-7">
+        @* Barra de búsqueda y botones superiores *@
+        <div class="d-flex align-items-center gap-2 mb-2">
+            <form method="get" asp-action="Index" class="d-flex gap-1">
+                <input type="hidden" name="orden" value="@Model.Ordenamiento" />
+                <label class="form-label mb-0 me-1 fw-bold" style="white-space:nowrap;">Buscar</label>
+                <input type="text" name="busqueda" value="@Model.Busqueda" class="form-control form-control-sm" style="width:150px;" placeholder="nombre, categoría..." />
+                <button type="submit" class="btn btn-sm btn-primary">Filtrar</button>
+                <a href="@Url.Action("Index")" class="btn btn-sm btn-secondary">Limpiar</a>
+            </form>
+
+            <form method="post" asp-action="ImportarArchivo" enctype="multipart/form-data" class="d-flex gap-1 ms-auto">
+                @Html.AntiForgeryToken()
+                <input type="file" name="archivo" accept=".csv,.json,.xml,.txt" class="form-control form-control-sm" style="width:200px;" />
+                <button type="submit" class="btn btn-sm btn-info text-white">Abrir archivo</button>
+            </form>
+        </div>
+
+        @* DataGrid *@
+        <div class="table-responsive" style="max-height:350px; overflow-y:auto;">
+            <table class="table table-bordered table-hover table-sm" id="tablaProductos">
+                <thead class="table-light">
+                    <tr>
+                        <th>ID</th>
+                        <th>Name</th>
+                        <th>Category</th>
+                        <th>Price</th>
+                        <th>Rating</th>
+                        <th>Stock</th>
+                        <th>Description</th>
+                        <th>Brand</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in Model.Productos)
+                    {
+                        <tr class="fila-producto" style="cursor:pointer;"
+                            data-id="@p.id" data-name="@p.name" data-category="@p.category"
+                            data-price="@p.price" data-rating="@p.rating" data-stock="@p.stock"
+                            data-description="@p.description" data-brand="@p.brand">
+                            <td>@p.id</td>
+                            <td>@p.name</td>
+                            <td>@p.category</td>
+                            <td>@(p.price.HasValue ? p.price.Value.ToString("$#,##0.00") : "")</td>
+                            <td>@p.rating</td>
+                            <td>@p.stock</td>
+                            <td style="max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">@p.description</td>
+                            <td>@p.brand</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @* Paginación *@
+        <div class="d-flex align-items-center justify-content-between mt-2">
+            <div>
+                @{
+                    bool hayAnterior = Model.PaginaActual > 1;
+                    bool haySiguiente = Model.PaginaActual < Model.TotalPaginas;
+                }
+                <a href="@Url.Action("Index", new { pagina = Model.PaginaActual - 1, busqueda = Model.Busqueda, orden = Model.Ordenamiento })"
+                   class="btn btn-sm btn-outline-secondary @(!hayAnterior ? "disabled" : "")">Anterior</a>
+                <span class="mx-2">@Model.PaginaActual de @Model.TotalPaginas | Total: @Model.TotalProductos</span>
+                <a href="@Url.Action("Index", new { pagina = Model.PaginaActual + 1, busqueda = Model.Busqueda, orden = Model.Ordenamiento })"
+                   class="btn btn-sm btn-outline-secondary @(!haySiguiente ? "disabled" : "")">Siguiente</a>
+            </div>
+            <a href="@Url.Action("Index", new { busqueda = Model.Busqueda })" class="btn btn-sm btn-outline-primary">Refresh</a>
+        </div>
+
+        @* FORMULARIO CRUD + ACCIONES *@
+        <div class="row mt-3">
+            <div class="col-md-3">
+                <label class="form-label fw-bold mb-0">ID</label>
+                <input type="text" id="txtId" class="form-control form-control-sm" />
+                <label class="form-label fw-bold mb-0 mt-1">Name</label>
+                <input type="text" id="txtName" class="form-control form-control-sm" />
+                <label class="form-label fw-bold mb-0 mt-1">Category</label>
+                <input type="text" id="txtCategory" class="form-control form-control-sm" />
+                <label class="form-label fw-bold mb-0 mt-1">Price</label>
+                <input type="text" id="txtPrice" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label fw-bold mb-0">Rating</label>
+                <input type="text" id="txtRating" class="form-control form-control-sm" />
+                <label class="form-label fw-bold mb-0 mt-1">Stock</label>
+                <input type="text" id="txtStock" class="form-control form-control-sm" />
+                <label class="form-label fw-bold mb-0 mt-1">Description</label>
+                <textarea id="txtDescription" class="form-control form-control-sm" rows="2"></textarea>
+                <label class="form-label fw-bold mb-0 mt-1">Brand</label>
+                <input type="text" id="txtBrand" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-2">
+                <button class="btn btn-sm btn-success w-100 mb-1" onclick="agregar()">Agregar</button>
+                <button class="btn btn-sm btn-warning w-100 mb-1" onclick="actualizar()">Actualizar</button>
+                <button class="btn btn-sm btn-danger w-100 mb-1" onclick="eliminar()">Eliminar</button>
+                <hr class="my-1" />
+                <label class="form-label fw-bold fst-italic mb-0" style="font-size:0.8rem;">Filtrado</label>
+                <a href="@Url.Action("Index", new { busqueda = Model.Busqueda, orden = "categoria" })" class="btn btn-sm btn-outline-secondary w-100 mb-1">Limpiar</a>
+                <button class="btn btn-sm btn-outline-info w-100 mb-1" onclick="filtrarDesdeFormulario()">Filtrar</button>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label fw-bold fst-italic mb-0" style="font-size:0.8rem;">Ordenamiento</label>
+                <a href="@Url.Action("Index", new { busqueda = Model.Busqueda, orden = "precio_asc" })" class="btn btn-sm btn-outline-secondary w-100 mb-1">Precio ↑</a>
+                <a href="@Url.Action("Index", new { busqueda = Model.Busqueda, orden = "precio_desc" })" class="btn btn-sm btn-outline-secondary w-100 mb-1">Precio ↓</a>
+                <a href="@Url.Action("Index", new { busqueda = Model.Busqueda, orden = "nombre_asc" })" class="btn btn-sm btn-outline-secondary w-100 mb-1">Nombre A-Z</a>
+            </div>
+            <div class="col-md-2">
+                <a href="@Url.Action("Index", new { busqueda = Model.Busqueda, orden = "categoria" })" class="btn btn-sm btn-outline-secondary w-100 mb-1">Agrupar por Cat.</a>
+                <button class="btn btn-sm btn-outline-secondary w-100 mb-1" onclick="detectarDuplicados()">Detectar Dup.</button>
+                <button class="btn btn-sm btn-outline-secondary w-100 mb-1" onclick="buscarPorId()">Buscar por ID</button>
+                <hr class="my-1" />
+                <label class="form-label fw-bold fst-italic mb-0" style="font-size:0.8rem;">Conexion</label>
+                <button class="btn btn-sm btn-outline-primary w-100 mb-1" data-bs-toggle="modal" data-bs-target="#modalConexion">Conectar BD</button>
+            </div>
+        </div>
+    </div>
+
+    @* GRÁFICAS *@
+    <div class="col-lg-5">
+        <ul class="nav nav-tabs" id="tabGraficas" role="tablist">
+            <li class="nav-item">
+                <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabCategorias">Productos por Categoría</button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabPrecios">Precio Promedio</button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabMarcas">Top 5 Marcas</button>
+            </li>
+        </ul>
+        <div class="tab-content border border-top-0 p-2" style="min-height:420px;">
+            <div class="tab-pane fade show active" id="tabCategorias">
+                <canvas id="chartCategorias"></canvas>
+            </div>
+            <div class="tab-pane fade" id="tabPrecios">
+                <canvas id="chartPrecios"></canvas>
+            </div>
+            <div class="tab-pane fade" id="tabMarcas">
+                <canvas id="chartMarcas"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* MODAL CONEXIÓN BD *@
+<div class="modal fade" id="modalConexion" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Conectar a base de datos</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label">Tipo de base de datos:</label>
+                <select id="cmbTipo" class="form-select form-select-sm mb-2" onchange="onTipoCambiado()">
+                    <option value="SqlServer">SQL Server</option>
+                    <option value="MariaDb">MariaDB / MySQL</option>
+                    <option value="PostgreSql">PostgreSQL</option>
+                    <option value="Sqlite">SQLite</option>
+                </select>
+                <label class="form-label">Cadena de conexión:</label>
+                <textarea id="txtCadena" class="form-control form-control-sm" rows="3">Server=192.168.1.34;Database=DataFusionArena;User Id=usuario1;Password=Password123!;TrustServerCertificate=True;</textarea>
+                <div id="panelEstado" class="mt-2 p-2 rounded d-none"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-sm btn-secondary" onclick="probarConexion()">🔌 Probar conexión</button>
+                <button class="btn btn-sm btn-primary" id="btnConectar" disabled onclick="conectarBD()">✔ Conectar</button>
+                <button class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    var dataCategorias = @Html.Raw(ViewBag.GraficaCategorias ?? "[]");
+    var dataPrecios = @Html.Raw(ViewBag.GraficaPrecios ?? "[]");
+    var dataMarcas = @Html.Raw(ViewBag.GraficaMarcas ?? "[]");
+
+    var colores = [
+        'rgba(70,130,180,0.8)', 'rgba(60,179,113,0.8)', 'rgba(255,140,0,0.8)',
+        'rgba(186,85,211,0.8)', 'rgba(220,80,80,0.8)', 'rgba(32,178,170,0.8)'
+    ];
+    if (dataCategorias.length > 0) {
+        new Chart(document.getElementById('chartCategorias'), {
+            type: 'bar',
+            data: {
+                labels: dataCategorias.map(d => d.label),
+                datasets: [{
+                    label: 'Cantidad',
+                    data: dataCategorias.map(d => d.value),
+                    backgroundColor: dataCategorias.map((_, i) => colores[i % colores.length])
+                }]
+            },
+            options: {
+                plugins: { title: { display: true, text: 'Productos por Categoría', font: { size: 14, weight: 'bold' } }, legend: { display: false } },
+                scales: { x: { ticks: { maxRotation: 30 } } }
+            }
+        });
+    }
+    if (dataPrecios.length > 0) {
+        new Chart(document.getElementById('chartPrecios'), {
+            type: 'bar',
+            data: {
+                labels: dataPrecios.map(d => d.label),
+                datasets: [{
+                    label: 'Precio promedio ($)',
+                    data: dataPrecios.map(d => d.value),
+                    backgroundColor: dataPrecios.map((_, i) => colores[i % colores.length])
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                plugins: { title: { display: true, text: 'Precio Promedio por Categoría', font: { size: 14, weight: 'bold' } }, legend: { display: false } }
+            }
+        });
+    }
+    if (dataMarcas.length > 0) {
+        new Chart(document.getElementById('chartMarcas'), {
+            type: 'pie',
+            data: {
+                labels: dataMarcas.map(d => d.label),
+                datasets: [{
+                    data: dataMarcas.map(d => d.value),
+                    backgroundColor: colores.slice(0, dataMarcas.length)
+                }]
+            },
+            options: {
+                plugins: {
+                    title: { display: true, text: 'Top 5 Marcas', font: { size: 14, weight: 'bold' } },
+                    legend: { position: 'bottom' }
+                }
+            }
+        });
+    }
+    document.querySelectorAll('.fila-producto').forEach(function(fila) {
+        fila.addEventListener('click', function() {
+            document.getElementById('txtId').value = this.dataset.id || '';
+            document.getElementById('txtName').value = this.dataset.name || '';
+            document.getElementById('txtCategory').value = this.dataset.category || '';
+            document.getElementById('txtPrice').value = this.dataset.price || '';
+            document.getElementById('txtRating').value = this.dataset.rating || '';
+            document.getElementById('txtStock').value = this.dataset.stock || '';
+            document.getElementById('txtDescription').value = this.dataset.description || '';
+            document.getElementById('txtBrand').value = this.dataset.brand || '';
+        });
+    });
+    function getFormData() {
+        return {
+            id: document.getElementById('txtId').value,
+            name: document.getElementById('txtName').value,
+            category: document.getElementById('txtCategory').value,
+            price: document.getElementById('txtPrice').value,
+            rating: document.getElementById('txtRating').value,
+            stock: document.getElementById('txtStock').value,
+            description: document.getElementById('txtDescription').value,
+            brand: document.getElementById('txtBrand').value
+        };
+    }
+
+    function submitForm(action, data) {
+        var form = document.createElement('form');
+        form.method = 'POST';
+        form.action = action;
+        var token = document.querySelector('input[name="__RequestVerificationToken"]');
+        if (token) {
+            var t = document.createElement('input');
+            t.type = 'hidden'; t.name = '__RequestVerificationToken'; t.value = token.value;
+            form.appendChild(t);
+        }
+        for (var key in data) {
+            var input = document.createElement('input');
+            input.type = 'hidden'; input.name = key; input.value = data[key];
+            form.appendChild(input);
+        }
+        document.body.appendChild(form);
+        form.submit();
+    }
+
+    function agregar() {
+        var data = getFormData();
+        if (!data.id) { alert('El ID es obligatorio.'); return; }
+        submitForm('@Url.Action("Agregar")', data);
+    }
+
+    function actualizar() {
+        var data = getFormData();
+        if (!data.id) { alert('El ID es obligatorio.'); return; }
+        submitForm('@Url.Action("Actualizar")', data);
+    }
+
+    function eliminar() {
+        var id = document.getElementById('txtId').value;
+        if (!id) { alert('El ID es obligatorio.'); return; }
+        if (confirm('¿Estás seguro de eliminar el producto con ID: ' + id + '?'))
+            submitForm('@Url.Action("Eliminar")', { id: id });
+    }
+    function buscarPorId() {
+        var id = document.getElementById('txtId').value.trim();
+        if (!id) { alert('Ingresa un ID en el campo de ID.'); return; }
+        fetch('@Url.Action("BuscarPorId")' + '?id=' + encodeURIComponent(id))
+            .then(r => r.json())
+            .then(data => {
+                if (data.encontrado) {
+                    var p = data.producto;
+                    document.getElementById('txtName').value = p.name || '';
+                    document.getElementById('txtCategory').value = p.category || '';
+                    document.getElementById('txtPrice').value = p.price || '';
+                    document.getElementById('txtRating').value = p.rating || '';
+                    document.getElementById('txtStock').value = p.stock || '';
+                    document.getElementById('txtDescription').value = p.description || '';
+                    document.getElementById('txtBrand').value = p.brand || '';
+                } else {
+                    alert(data.mensaje);
+                }
+            });
+    }
+    function detectarDuplicados() {
+        fetch('@Url.Action("DetectarDuplicados")')
+            .then(r => r.json())
+            .then(data => {
+                if (data.duplicados.length === 0)
+                    alert('No se encontraron duplicados.');
+                else {
+                    var msg = 'Duplicados encontrados:\n\n';
+                    data.duplicados.forEach(d => msg += 'ID: ' + d.id + ' → aparece ' + d.veces + ' veces\n');
+                    alert(msg);
+                }
+            });
+    }
+
+    function filtrarDesdeFormulario() {
+        var cat = document.getElementById('txtCategory').value.trim();
+        if (cat) window.location.href = '@Url.Action("Index")' + '?busqueda=' + encodeURIComponent(cat);
+    }
+    var cadenasPredeterminadas = {
+        'SqlServer': 'Server=192.168.1.34;Database=DataFusionArena;User Id=usuario1;Password=Password123!;TrustServerCertificate=True;',
+        'MariaDb': 'server=192.168.1.34;port=3306;user=alex;password=1234;database=datafusionarena;',
+        'PostgreSql': 'Host=192.168.1.34;Port=5432;Database=datafusionarena;Username=postgres;Password=Correa885;',
+        'Sqlite': 'Data Source=DataFusionArena.db;'
+    };
+
+    function onTipoCambiado() {
+        var tipo = document.getElementById('cmbTipo').value;
+        document.getElementById('txtCadena').value = cadenasPredeterminadas[tipo] || '';
+        document.getElementById('panelEstado').classList.add('d-none');
+        document.getElementById('btnConectar').disabled = true;
+    }
+
+    function probarConexion() {
+        var tipo = document.getElementById('cmbTipo').value;
+        var cadena = document.getElementById('txtCadena').value;
+        var panel = document.getElementById('panelEstado');
+        panel.classList.remove('d-none');
+        panel.innerHTML = 'Probando…';
+        panel.className = 'mt-2 p-2 rounded bg-light';
+
+        var tokenVal = document.querySelector('#antiforgeryForm input[name="__RequestVerificationToken"]').value;
+        fetch('@Url.Action("ProbarConexion")', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': tokenVal },
+            body: 'tipo=' + encodeURIComponent(tipo) + '&cadena=' + encodeURIComponent(cadena) + '&__RequestVerificationToken=' + encodeURIComponent(tokenVal)
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.exito) {
+                panel.className = 'mt-2 p-2 rounded';
+                panel.style.backgroundColor = '#d2f5d7';
+                panel.innerHTML = '✅ ' + data.mensaje;
+                document.getElementById('btnConectar').disabled = false;
+            } else {
+                panel.className = 'mt-2 p-2 rounded';
+                panel.style.backgroundColor = '#ffdcdc';
+                panel.innerHTML = '❌ ' + data.mensaje;
+                document.getElementById('btnConectar').disabled = true;
+            }
+        })
+        .catch(err => {
+            panel.className = 'mt-2 p-2 rounded';
+            panel.style.backgroundColor = '#ffdcdc';
+            panel.innerHTML = '❌ Error: ' + err;
+        });
+    }
+
+    function conectarBD() {
+        var tipo = document.getElementById('cmbTipo').value;
+        var cadena = document.getElementById('txtCadena').value;
+        submitForm('@Url.Action("ConectarBD")', { tipo: tipo, cadena: cadena });
+    }
+</script>
+}
